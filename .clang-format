@@ -1,0 +1,18 @@
+---
+Language: Cpp
+BasedOnStyle: Google
+Standard: c++17
+IndentWidth: 4
+ColumnLimit: 120
+DerivePointerAlignment: false
+PointerAlignment: Left
+# Tied to IndentWidth: with 4-space indents an access specifier offset by -1 would land
+# in column 3 and read as a mistake. -4 aligns `public:` with `class`.
+AccessModifierOffset: -4
+AllowShortFunctionsOnASingleLine: Inline
+SortIncludes: false
+# Keeps manual line breaks in explanatory comments. clang-format re-joins and re-splits
+# them by column width, which destroys deliberate structure and can push a trailing
+# comment onto its own line (search_count_ in veneer_arena.h is an example).
+ReflowComments: false
+...

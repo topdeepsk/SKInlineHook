@@ -1,0 +1,28 @@
+# Line endings: every text file in this repository is stored and checked out as LF.
+#
+# Not relying on core.autocrlf: it is true on some machines, which produces a CRLF
+# checkout, so the same file ends up with different line endings per machine and the
+# diff shows whole-file changes. Attributes take precedence over core.autocrlf, so
+# declaring it here is what makes the result reproducible.
+* text=auto eol=lf
+
+# Windows scripting hosts require CRLF. cmd.exe mis-parses a batch file stored with LF
+# (labels, parenthesised blocks and redirections break in confusing ways), and
+# PowerShell mishandles line continuations the same way.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+
+# Binaries are detected by content as well, but list them explicitly so a future change
+# to the detection heuristics cannot rewrite them as text.
+*.zip binary
+*.a binary
+*.lib binary
+*.exe binary
+*.dll binary
+*.pdb binary
+*.o binary
+*.obj binary
+*.bin binary
+*.png binary
+*.ico binary
