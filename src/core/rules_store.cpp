@@ -49,8 +49,10 @@ Rules DefaultRules() {
     rules.veneer.prefer_shortest = 1;
     rules.relocated.prefer_shortest = 1;
 
-    // Requires a boundary proof and allows NOP padding by default.
-    rules.patch.boundary_policy = 1;
+    // Allow tier-3 long landing (allow_long_landing = 1) on normal functions
+    // longer than the forward boundary-scan window; callers requiring strict
+    // byte-level boundary proofs can opt into boundary_policy = 1 via skihook_rules_set().
+    rules.patch.boundary_policy = 0;
     rules.veneer.boundary_policy = 1;
     rules.relocated.boundary_policy = 0;
     rules.patch.allow_padding = 1;
