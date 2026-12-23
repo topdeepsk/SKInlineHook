@@ -1,11 +1,9 @@
 #include "core/interceptor.h"
 
+#include <atomic>
 #include <cstring>
 #include <utility>
 #include <vector>
-#if defined(_MSC_VER)
-#include <intrin.h>
-#endif
 
 #include <skihook/hook.h>
 #include <skihook/rules_defaults.h>
@@ -27,17 +25,6 @@
 
 namespace skihook {
 namespace {
-
-inline void StoreTrampolineRelease(void** slot, void* value) {
-    if (slot == nullptr) {
-        return;
-    }
-#if defined(_MSC_VER)
-    _InterlockedExchangePointer(slot, value);
-#else
-    __atomic_store_n(slot, value, __ATOMIC_RELEASE);
-#endif
-}
 
 #if defined(SKIHOOK_INSTRUMENT_ENABLED)
 // Bytes reserved for the bridge block. The longest variant of the four architectures (x64: 16 sets
@@ -184,7 +171,8 @@ int Interceptor::Install(void* target, void* replace, void** trampoline, const s
     void* previous_trampoline = nullptr;
     if (trampoline != nullptr) {
         previous_trampoline = *trampoline;
-        StoreTrampolineRelease(trampoline, trampoline_entry);
+        *trampoline = trampoline_entry;
+        std::atomic_thread_fence(std::memory_order_release);
     }
 
     // Transaction step 2: write the target's head (CodePatcher internally does the read probe /
@@ -196,7 +184,7 @@ int Interceptor::Install(void* target, void* replace, void** trampoline, const s
     const Status written = WriteSite(site, plan, &backup, &atomic);
     if (written != Status::kOk) {
         if (trampoline != nullptr) {
-            StoreTrampolineRelease(trampoline, previous_trampoline);
+            *trampoline = previous_trampoline;
         }
         // Not a single byte was left in the target (guaranteed by CodePatcher), so the already
         // allocated trampoline block is retired; no half-installed state remains.
