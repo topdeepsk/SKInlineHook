@@ -16,7 +16,9 @@ typedef enum {
                                           nobody is inside a trampoline at this moment */
 } skihook_unhook_policy;
 
-/* trampoline may be NULL: the caller does not need to call the original function. */
+/* trampoline may be NULL: the caller does not need to call the original function.
+   When non-NULL, *trampoline is published with release semantics before the target entry
+   is patched (and restored to its previous value if patching fails). */
 SKIHOOK_API int skihook_hook(void* target, void* replace, void** trampoline);
 
 /* override NULL means the current global rules are used. */

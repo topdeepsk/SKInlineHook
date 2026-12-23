@@ -3,6 +3,9 @@
 #include <cstring>
 #include <utility>
 #include <vector>
+#if defined(_MSC_VER)
+#include <intrin.h>
+#endif
 
 #include <skihook/hook.h>
 #include <skihook/rules_defaults.h>
@@ -24,6 +27,17 @@
 
 namespace skihook {
 namespace {
+
+inline void StoreTrampolineRelease(void** slot, void* value) {
+    if (slot == nullptr) {
+        return;
+    }
+#if defined(_MSC_VER)
+    _InterlockedExchangePointer(slot, value);
+#else
+    __atomic_store_n(slot, value, __ATOMIC_RELEASE);
+#endif
+}
 
 #if defined(SKIHOOK_INSTRUMENT_ENABLED)
 // Bytes reserved for the bridge block. The longest variant of the four architectures (x64: 16 sets
@@ -163,7 +177,17 @@ int Interceptor::Install(void* target, void* replace, void** trampoline, const s
         return planned;
     }
 
-    // Transaction step 1: write the target's head (CodePatcher internally does the read probe /
+    // Transaction step 1: publish the trampoline with release semantics before patching the
+    // target's head, so concurrent threads entering the detour never observe a null trampoline.
+    // On patch failure the previous slot value is restored before retiring the block.
+    void* const trampoline_entry = reinterpret_cast<void*>(static_cast<std::uintptr_t>(plan.trampoline_entry));
+    void* previous_trampoline = nullptr;
+    if (trampoline != nullptr) {
+        previous_trampoline = *trampoline;
+        StoreTrampolineRelease(trampoline, trampoline_entry);
+    }
+
+    // Transaction step 2: write the target's head (CodePatcher internally does the read probe /
     // protection derivation / rollback on failure).
     // In atomic mode one aligned store lays down the whole N bytes; in fallback mode it is still a
     // whole-range write.
@@ -171,6 +195,9 @@ int Interceptor::Install(void* target, void* replace, void** trampoline, const s
     bool atomic = plan.atomic;
     const Status written = WriteSite(site, plan, &backup, &atomic);
     if (written != Status::kOk) {
+        if (trampoline != nullptr) {
+            StoreTrampolineRelease(trampoline, previous_trampoline);
+        }
         // Not a single byte was left in the target (guaranteed by CodePatcher), so the already
         // allocated trampoline block is retired; no half-installed state remains.
         pool->Retire(plan.trampoline);
@@ -180,16 +207,13 @@ int Interceptor::Install(void* target, void* replace, void** trampoline, const s
     Entry entry;
     entry.target = site;
     entry.replace = replace;
-    entry.trampoline = reinterpret_cast<void*>(static_cast<std::uintptr_t>(plan.trampoline_entry));
+    entry.trampoline = trampoline_entry;
     entry.block = plan.trampoline;
     entry.backup = std::move(backup);
     entry.patch_size = plan.patch_size;
     entry.atomic = atomic;
     entries_.emplace(address, std::move(entry));
 
-    if (trampoline != nullptr) {
-        *trampoline = reinterpret_cast<void*>(static_cast<std::uintptr_t>(plan.trampoline_entry));
-    }
     SKIHOOK_LOGI("skihook: hook 0x%llx -> 0x%llx (N=%u, trampoline=0x%llx%s)", static_cast<unsigned long long>(address),
                  static_cast<unsigned long long>(reinterpret_cast<std::uintptr_t>(replace)), plan.patch_size,
                  static_cast<unsigned long long>(plan.trampoline_entry), plan.used_veneer ? " via veneer" : "");
